@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: agent_hub_migrator
+      POSTGRES_PASSWORD: ${MIGRATE_DB_PASSWORD}
+      POSTGRES_DB: agent_hub
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-app-role.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_hub_migrator -d agent_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./apps/api
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_hub_app:${APP_DB_PASSWORD}@postgres:5432/agent_hub
+      MIGRATE_DATABASE_URL: postgresql+psycopg://agent_hub_migrator:${MIGRATE_DB_PASSWORD}@postgres:5432/agent_hub
+      REDIS_URL: redis://redis:6379/0
+      AUTO_CREATE_SCHEMA: "false"
+      RUN_MIGRATIONS: "true"
+      CORS_ORIGINS: http://agents.j3gdigital.com,http://192.168.120.112:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./apps/api
+    command: ["celery", "-A", "app.tasks.worker", "worker", "--loglevel=info"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_hub_app:${APP_DB_PASSWORD}@postgres:5432/agent_hub
+      REDIS_URL: redis://redis:6379/0
+      AUTO_CREATE_SCHEMA: "false"
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: ./apps/api
+    command: ["celery", "-A", "app.tasks.worker", "beat", "--loglevel=info"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://agent_hub_app:${APP_DB_PASSWORD}@postgres:5432/agent_hub
+      REDIS_URL: redis://redis:6379/0
+      AUTO_CREATE_SCHEMA: "false"
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
