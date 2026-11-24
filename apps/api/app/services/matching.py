@@ -72,9 +72,10 @@ def assess(filters: dict, hit: dict, now: datetime) -> dict:
     for word in excludes:
         if word and word.lower() in text:
             hard.append(f"exclude:{word}")
-    keywords = filters.get("keywords") or []
+    keywords = [str(item) for item in (filters.get("keywords") or []) if str(item).strip()]
     if keywords:
-        if _contains(text, [str(item) for item in keywords]):
+        missing = [word for word in keywords if word.lower() not in text]
+        if not missing:
             matched.append("keywords")
         else:
             missed.append("keywords")
@@ -93,6 +94,7 @@ def assess(filters: dict, hit: dict, now: datetime) -> dict:
             missed.append("bedrooms")
             hard.append("bedrooms")
     _check_number(hit.get("annual_comp"), filters, "min_annual", "min", matched, missed, hard)
+    _check_number(hit.get("price"), filters, "min_price", "min", matched, missed, hard)
     _check_number(hit.get("price"), filters, "max_price", "max", matched, missed, hard)
     criteria = len(matched) + len(missed)
     relevance = 0 if criteria == 0 else round(100 * len(matched) / criteria)

@@ -19,6 +19,7 @@ from app.db.models import (
 from app.providers import MockSearchSource, SearchError
 from app.services.agents import owned_agent
 from app.services.matching import assess
+from app.services.request_text import interpret
 from app.services.workflow import bounded_review
 
 
@@ -146,7 +147,7 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
         else:
             existing.last_observed_at = now
         view = {"title": hit.title, "summary": hit.summary, "published_at": hit.published_at, **hit.metadata}
-        verdict = assess(agent.filters or {}, view, now)
+        verdict = assess(interpret(agent.task or "", agent.filters or {}), view, now)
         match = AgentMatch(
             workspace_id=workspace_id,
             agent_id=agent.id,

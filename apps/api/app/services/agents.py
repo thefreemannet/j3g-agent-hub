@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.core.security import utcnow
 from app.db.models import Agent, AgentPolicy, AgentSchedule, AgentTemplate, Membership
 from app.db.session import set_context
+from app.services.request_text import understood
 
 ALLOWED_FILTERS = {
     "keywords",
@@ -132,6 +133,7 @@ def _public_agent(agent: Agent, schedule: AgentSchedule | None, template: AgentT
         "template_slug": template.slug if template is not None else agent.agent_type,
         "task": agent.task,
         "filters": agent.filters or {},
+        "understood": understood(agent.task or "", agent.filters or {}),
         "sources": agent.sources or [],
         "state": agent.state,
         "model_name": agent.model_name,

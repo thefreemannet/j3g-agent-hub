@@ -224,6 +224,28 @@ def test_bounded_workflow_caps_mock_steps():
     assert "live model" in review["steps"][0]["note"]
 
 
+def test_a_sentence_keeps_only_demo_results_that_fit(database):
+    user, workspace_id = _owner(database, "trip@example.com", "Trip")
+    agent = create_agent(
+        database,
+        workspace_id,
+        user.id,
+        "travel-requirements",
+        "Trip",
+        "flight under 300 from miami to arizona",
+        {},
+        "manual",
+    )
+    result = run_mock_search(database, workspace_id, user.id, agent["id"])
+    matches = [item for item in result["items"] if item["status"] == "match"]
+    left_out = [item for item in result["items"] if item["status"] != "match"]
+    assert matches
+    assert any("miami" in f"{item['title']} {item['summary']}".lower() for item in matches)
+    assert any("240" in item["summary"] for item in matches)
+    assert any("health document" in item["title"].lower() for item in left_out)
+    assert agent["understood"].startswith("A demo result is kept only when it fits")
+
+
 def test_instructions_cannot_request_a_purchase(database):
     user, workspace_id = _owner(database, "safe@example.com", "Safe")
     with pytest.raises(AppError) as caught:

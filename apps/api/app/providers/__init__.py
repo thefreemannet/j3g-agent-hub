@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.core.http_guard import guarded_get
 from app.providers.demo_rows import DEMO_ROWS
 from app.services.matching import normalize_url
+from app.services.request_text import interpret
 
 FIXED = datetime(2026, 11, 20, 15, 0, tzinfo=timezone.utc)
 OLD = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
@@ -153,9 +154,46 @@ class MockSearchSource:
         hits = MOCK_CATALOG.get(agent_type)
         if hits is None:
             hits = _demo_hits(agent_type)
-        if not hits:
+        found = list(hits)
+        request_hit = _request_hit(agent_type, query)
+        if request_hit is not None:
+            found.append(request_hit)
+        if not found:
             raise SearchError("This template has no search source yet.")
-        return list(hits)
+        return found
+
+
+def _request_hit(agent_type: str, query: str) -> SearchHit | None:
+    text = (query or "").strip()
+    if not text:
+        return None
+    criteria = interpret(text, {})
+    metadata = {"demo": True, "from_request": True}
+    details = [f"Demo fixture for this request, not a live listing."]
+    if criteria.get("origin") and criteria.get("destination"):
+        details.append(f"Route {criteria['origin']} to {criteria['destination']}.")
+        metadata["origin"] = criteria["origin"]
+        metadata["destination"] = criteria["destination"]
+    if criteria.get("max_price") is not None:
+        price = max(1, int(float(criteria["max_price"]) * 0.8))
+        metadata["price"] = price
+        details.append(f"Sample price {price}.")
+    elif criteria.get("min_price") is not None:
+        price = int(float(criteria["min_price"]))
+        metadata["price"] = price
+        details.append(f"Sample price {price}.")
+    if criteria.get("min_annual") is not None:
+        metadata["annual_comp"] = criteria["min_annual"]
+        details.append(f"Sample pay {criteria['min_annual']}.")
+    digest = hashlib.sha256(f"{agent_type}:{text.lower()}".encode("utf-8")).hexdigest()[:16]
+    return _hit(
+        title=text[:120],
+        summary=" ".join(details),
+        url=f"https://example.com/demo/request/{digest}",
+        source="mock",
+        published_at=FIXED,
+        metadata=metadata,
+    )
 
 
 def _demo_hits(agent_type: str) -> list[SearchHit]:

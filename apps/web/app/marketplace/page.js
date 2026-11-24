@@ -14,7 +14,6 @@ export default function MarketplacePage() {
   const [templateSlug, setTemplateSlug] = useState("");
   const [name, setName] = useState("");
   const [task, setTask] = useState("");
-  const [keywords, setKeywords] = useState("");
   const [cadence, setCadence] = useState("manual");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -71,17 +70,13 @@ export default function MarketplacePage() {
     event.preventDefault();
     setError("");
     setPending(true);
-    const filters = {};
-    if (keywords.trim()) {
-      filters.keywords = keywords.split(",").map((part) => part.trim()).filter(Boolean);
-    }
     const result = await api("/api/v1/agents", {
       method: "POST",
       body: JSON.stringify({
         template_slug: templateSlug,
         name,
         task,
-        filters,
+        filters: {},
         cadence,
       }),
     });
@@ -108,7 +103,7 @@ export default function MarketplacePage() {
         <h2 style={{ marginTop: 0 }}>Create an agent</h2>
         <ol>
           <li>Search for a template and choose it from the short list.</li>
-          <li>Give the agent a name and say what it should watch.</li>
+          <li>Name it and write one sentence about what to look for.</li>
           <li>Press Create agent. The next page is where you run it.</li>
         </ol>
         <p>Every template uses demo fixtures. The agent stays in your workspace and cannot apply, buy, or book.</p>
@@ -175,13 +170,10 @@ export default function MarketplacePage() {
             <input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Example: Morning job watch" style={fieldStyle} />
           </label>
           <label>
-            What should it watch?
-            <textarea value={task} onChange={(event) => setTask(event.target.value)} rows={3} placeholder="Example: Remote platform roles" style={fieldStyle} />
+            What to look for
+            <textarea value={task} onChange={(event) => setTask(event.target.value)} rows={3} placeholder="Example: flight under 300 from Miami to Arizona" style={fieldStyle} />
           </label>
-          <label>
-            Keywords, separated by commas
-            <input value={keywords} onChange={(event) => setKeywords(event.target.value)} style={fieldStyle} />
-          </label>
+          <p>Write it in one sentence. Include a price with “under 300” and a route with “from Miami to Arizona” when those matter. The agent keeps a demo result only when it fits that sentence.</p>
           <label>
             How often
             <select value={cadence} onChange={(event) => setCadence(event.target.value)} style={fieldStyle}>
