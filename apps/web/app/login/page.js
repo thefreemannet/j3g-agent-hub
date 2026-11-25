@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Logo } from "../ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,41 +37,23 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ maxWidth: 480, margin: "0 auto", padding: "48px 20px" }}>
-      <p style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 13 }}>J3G Agent Hub</p>
-      <h1 style={{ fontWeight: 500, fontSize: 36, marginBottom: 8 }}>Sign in</h1>
-      <p>Use your username or email. A new account stays closed until an administrator approves it.</p>
-      <form onSubmit={onSubmit} style={{ marginTop: 24, padding: 20, background: "#fff", border: "1px solid #d9d3c7" }}>
-        <label style={{ display: "block", marginBottom: 12 }}>
-          Username or email
-          <input
-            type="text"
-            required
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            style={{ display: "block", width: "100%", marginTop: 6, padding: 8, boxSizing: "border-box" }}
-          />
+    <main className="auth">
+      <form className="panel auth-card" onSubmit={onSubmit}>
+        <div className="brand"><Logo /><span><strong>J3G</strong><span>AGENT HUB</span></span></div>
+        <h1 style={{ fontSize: 32 }}>Sign in</h1>
+        <p className="lede">Use your username or email. A new account stays closed until an administrator approves it.</p>
+        <label className="field" style={{ marginTop: 20 }}>
+          <span>Username or email</span>
+          <input type="text" required autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>
-        <label style={{ display: "block", marginBottom: 12 }}>
-          Password
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            style={{ display: "block", width: "100%", marginTop: 6, padding: 8, boxSizing: "border-box" }}
-          />
+        <label className="field">
+          <span>Password</span>
+          <input type="password" required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
         </label>
-        {error ? <p>{error}</p> : null}
-        <button type="submit" disabled={pending} style={{ padding: "8px 16px" }}>
-          {pending ? "Signing in" : "Sign in"}
-        </button>
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        <button className="btn btn-primary" type="submit" disabled={pending} style={{ width: "100%" }}>{pending ? "Signing in" : "Sign in"}</button>
+        <p className="help" style={{ marginTop: 16 }}>No account yet? <a href="/register">Create account</a></p>
       </form>
-      <p>
-        No account yet? <a href="/register">Create account</a>
-      </p>
     </main>
   );
 }

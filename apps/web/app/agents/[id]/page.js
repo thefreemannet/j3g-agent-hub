@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Nav, api, cardStyle, fieldStyle, pageStyle } from "../../shell";
+import { AppShell, api } from "../../shell";
+import { Alert, ConfirmDialog, Freshness, ScheduleSelect, StatusBadge, formatUtc } from "../../ui";
 
-export default function AgentDetailPage() {
+function AgentDetail() {
   const router = useRouter();
   const params = useParams();
   const agentId = params.id;
-  const [me, setMe] = useState(null);
   const [agent, setAgent] = useState(null);
   const [runs, setRuns] = useState([]);
   const [results, setResults] = useState([]);
@@ -18,22 +18,20 @@ export default function AgentDetailPage() {
   const [exclude, setExclude] = useState("");
   const [cadence, setCadence] = useState("manual");
   const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+  const [pending, setPending] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   async function load() {
-    const session = await api("/api/v1/auth/me");
-    if (session.response.status === 401) {
-      router.push("/login");
-      return;
-    }
-    if (session.body.csrf_token) {
-      sessionStorage.setItem("agent_hub_csrf", session.body.csrf_token);
-    }
-    setMe(session.body);
     const [agentResult, runResult, resultResult] = await Promise.all([
       api(`/api/v1/agents/${agentId}`),
       api(`/api/v1/agents/${agentId}/runs`),
       api(`/api/v1/agents/${agentId}/results`),
     ]);
+    if (agentResult.response.status === 401) {
+      router.push("/login");
+      return;
+    }
     if (!agentResult.response.ok) {
       setError(agentResult.body?.error?.message || "That agent was not found.");
       return;
@@ -49,159 +47,185 @@ export default function AgentDetailPage() {
     setResults(resultResult.body.items || []);
   }
 
-  useEffect(() => {
-    load();
-  }, [agentId]);
+  useEffect(() => { load(); }, [agentId]);
 
-  function currentFilters() {
-    const filters = {};
-    if (keywords.trim()) filters.keywords = keywords.split(",").map((part) => part.trim()).filter(Boolean);
-    if (exclude.trim()) filters.exclude = exclude.split(",").map((part) => part.trim()).filter(Boolean);
-    return filters;
+  function filters() {
+    const next = {};
+    if (keywords.trim()) next.keywords = keywords.split(",").map((part) => part.trim()).filter(Boolean);
+    if (exclude.trim()) next.exclude = exclude.split(",").map((part) => part.trim()).filter(Boolean);
+    return next;
+  }
+
+  function validate() {
+    if (!name.trim()) return "Enter an agent name.";
+    if (!task.trim()) return "Write one sentence about what to look for.";
+    return "";
   }
 
   async function saveAgent() {
     return api(`/api/v1/agents/${agentId}`, {
       method: "PATCH",
-      body: JSON.stringify({ name, task, filters: currentFilters(), cadence }),
+      body: JSON.stringify({ name, task, filters: filters(), cadence }),
     });
   }
 
   async function onSave(event) {
     event.preventDefault();
+    const problem = validate();
+    if (problem) { setError(problem); return; }
     setError("");
+    setPending("save");
     const result = await saveAgent();
-    if (!result.response.ok) {
-      setError(result.body?.error?.message || "The agent could not be saved.");
-      return;
-    }
+    setPending("");
+    if (!result.response.ok) { setError(result.body?.error?.message || "The agent could not be saved."); return; }
+    setToast("Changes saved.");
     await load();
   }
 
   async function onRun() {
+    const problem = validate();
+    if (problem) { setError(problem); return; }
+    if (agent?.state !== "active") { setError("Resume the agent before running it."); return; }
     setError("");
+    setPending("run");
     const saved = await saveAgent();
     if (!saved.response.ok) {
+      setPending("");
       setError(saved.body?.error?.message || "The agent could not be saved.");
       return;
     }
     const result = await api(`/api/v1/agents/${agentId}/run`, { method: "POST", body: "{}" });
-    if (!result.response.ok) {
-      setError(result.body?.error?.message || "The search could not run.");
-      return;
-    }
+    setPending("");
+    if (!result.response.ok) { setError(result.body?.error?.message || "The search could not run."); return; }
+    setToast("Search finished.");
     await load();
   }
 
   async function onState(path) {
-    setError("");
+    setPending(path);
     const result = await api(`/api/v1/agents/${agentId}/${path}`, { method: "POST", body: "{}" });
-    if (!result.response.ok) {
-      setError(result.body?.error?.message || "The agent could not be updated.");
-      return;
-    }
+    setPending("");
+    if (!result.response.ok) { setError(result.body?.error?.message || "The agent could not be updated."); return; }
+    setToast(path === "pause" ? "Agent paused." : "Agent resumed.");
     await load();
   }
 
   async function onDelete() {
-    if (!window.confirm("Delete this agent and its saved results?")) return;
+    setPending("delete");
     const result = await api(`/api/v1/agents/${agentId}`, { method: "DELETE" });
-    if (!result.response.ok) {
-      setError(result.body?.error?.message || "The agent could not be deleted.");
-      return;
-    }
+    setPending("");
+    if (!result.response.ok) { setError(result.body?.error?.message || "The agent could not be deleted."); setConfirming(false); return; }
     router.push("/agents");
   }
 
+  const matches = results.filter((item) => item.status === "match");
+  const leftOut = results.filter((item) => item.status !== "match").length;
+  const paused = agent?.state !== "active";
+
   return (
-    <main style={pageStyle}>
-      <p style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 13 }}>J3G Agent Hub</p>
-      <h1 style={{ fontWeight: 500, fontSize: 36 }}>{agent ? agent.name : "Agent"}</h1>
-      <Nav me={me} />
-      {error ? <p>{error}</p> : null}
+    <>
+      <header className="page-head">
+        <div>
+          <p className="kicker">{agent?.template_slug || "Agent"}</p>
+          <h1>{agent ? agent.name : "Agent"}</h1>
+          <p className="lede">{agent?.understood}</p>
+        </div>
+        {agent ? <StatusBadge state={agent.state} /> : null}
+      </header>
+      {error ? <Alert>{error}</Alert> : null}
+      {!agent && !error ? <div className="skeleton" /> : null}
       {agent ? (
-        <section style={cardStyle}>
-          <p>
-            {agent.state} · {agent.availability === "demo" ? "Demo fixtures" : agent.availability} · next run{" "}
-            {agent.next_run_at || "not scheduled"} UTC
-          </p>
-          <form onSubmit={onSave}>
-            <label>
-              Name
-              <input value={name} onChange={(event) => setName(event.target.value)} style={fieldStyle} />
+        <div className="split">
+          <form className="panel" onSubmit={onSave}>
+            <h2>Request</h2>
+            <label className="field">
+              <span>Agent name</span>
+              <input value={name} onChange={(event) => setName(event.target.value)} />
             </label>
-            <p>The name is only a label in your list.</p>
-            <label>
-              What to look for
-              <textarea value={task} onChange={(event) => setTask(event.target.value)} rows={3} placeholder="Example: flight under 300 from Miami to Arizona" style={fieldStyle} />
+            <label className="field">
+              <span>What to look for</span>
+              <textarea value={task} onChange={(event) => setTask(event.target.value)} aria-describedby="detail-task-help" />
+              <span className="help" id="detail-task-help">One sentence. “Under 300” sets a top price. “From Miami to Arizona” sets a route.</span>
             </label>
-            <p>
-              Write one sentence. “Under 300” sets a top price. “From Miami to Arizona” sets the route. Other words, such as flight, must appear in a result.
-            </p>
-            {agent.understood ? <p>{agent.understood}</p> : null}
-            <label>
-              Must mention, optional
-              <input value={keywords} onChange={(event) => setKeywords(event.target.value)} placeholder="Leave blank to use the words in the sentence" style={fieldStyle} />
+            <label className="field">
+              <span>Must mention, optional</span>
+              <input value={keywords} onChange={(event) => setKeywords(event.target.value)} aria-describedby="detail-mention-help" />
+              <span className="help" id="detail-mention-help">Comma-separated words. If filled in, these replace the words taken from the sentence.</span>
             </label>
-            <p>Comma-separated words. If you fill this in, these words are used instead of the words in the sentence.</p>
-            <label>
-              Skip, optional
-              <input value={exclude} onChange={(event) => setExclude(event.target.value)} placeholder="Example: red-eye, basic economy" style={fieldStyle} />
+            <label className="field">
+              <span>Skip, optional</span>
+              <input value={exclude} onChange={(event) => setExclude(event.target.value)} aria-describedby="detail-skip-help" />
+              <span className="help" id="detail-skip-help">A result is dropped when it contains any of these words.</span>
             </label>
-            <p>Comma-separated words. A result is dropped when it contains any of them.</p>
-            <label>
-              Schedule
-              <select value={cadence} onChange={(event) => setCadence(event.target.value)} style={fieldStyle}>
-                <option value="manual">Only when I press Run</option>
-                <option value="hourly">Every hour</option>
-                <option value="daily">Every day</option>
-                <option value="weekly">Every week</option>
-              </select>
+            <label className="field">
+              <span>Schedule</span>
+              <ScheduleSelect value={cadence} onChange={setCadence} />
+              <span className="help">Saved in UTC. The worker runs hourly, daily, and weekly agents while this page is closed.</span>
             </label>
-            <p>Saving a schedule uses UTC. The worker runs it while this page is closed.</p>
-            <button type="submit" style={{ padding: "8px 16px" }}>Save</button>
+            <div className="row">
+              <button className="btn btn-secondary" type="submit" disabled={pending === "save"}>{pending === "save" ? "Saving" : "Save changes"}</button>
+              <button className="btn btn-primary" type="button" disabled={paused || pending === "run"} title={paused ? "Resume the agent before running it." : "Save, then run"} onClick={onRun}>
+                {pending === "run" ? "Running" : "Run search"}
+              </button>
+              {paused ? (
+                <button className="btn btn-ghost" type="button" disabled={pending === "resume"} onClick={() => onState("resume")}>Resume</button>
+              ) : (
+                <button className="btn btn-ghost" type="button" disabled={pending === "pause"} onClick={() => onState("pause")}>Pause</button>
+              )}
+              <button className="btn btn-danger" type="button" onClick={() => setConfirming(true)}>Delete</button>
+            </div>
           </form>
-          <p>
-            <button type="button" onClick={onRun} style={{ padding: "8px 16px" }}>Run search</button>{" "}
-            {agent.state === "active" ? (
-              <button type="button" onClick={() => onState("pause")} style={{ padding: "8px 16px" }}>Pause</button>
-            ) : (
-              <button type="button" onClick={() => onState("resume")} style={{ padding: "8px 16px" }}>Resume</button>
-            )}{" "}
-            <button type="button" onClick={onDelete} style={{ padding: "8px 16px" }}>Delete</button>
-          </p>
+          <section className="panel">
+            <h2>Saved results</h2>
+            <p className="help">Demo fixtures. Freshness comes from the publication time, not the retrieval time. Relevance is the share of criteria that passed.</p>
+            {matches.length === 0 ? <p style={{ marginTop: 12 }}>No demo result fits this request yet.</p> : null}
+            {matches.map((item) => (
+              <article className="result" key={item.id} style={{ marginTop: 14 }}>
+                <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
+                <p>{item.summary}</p>
+                <p className="help">
+                  <span className="badge">Demo fixture</span>{" "}
+                  <Freshness value={item.freshness} />{" "}
+                  <span className="nums">relevance {item.relevance}</span>
+                  {" · "}source {item.source}
+                  {item.retrieved_at ? ` · retrieved ${formatUtc(item.retrieved_at)}` : ""}
+                </p>
+              </article>
+            ))}
+            {leftOut ? <p className="help" style={{ marginTop: 12 }}>{leftOut} demo items did not fit this request, so they are not listed.</p> : null}
+          </section>
+        </div>
+      ) : null}
+      {agent ? (
+        <section className="panel" style={{ marginTop: 24 }}>
+          <h2>Run history</h2>
+          <p className="help">Status and time for each run. Review notes are stored with the run and are not included in this list.</p>
+          {runs.length === 0 ? <p>No runs yet.</p> : null}
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Started</th><th>Finished</th><th>Status</th><th>Detail</th></tr></thead>
+              <tbody>
+                {runs.map((run) => (
+                  <tr key={run.id}>
+                    <td className="nums">{formatUtc(run.started_at)}</td>
+                    <td className="nums">{run.finished_at ? formatUtc(run.finished_at) : "—"}</td>
+                    <td><StatusBadge state={run.status} /></td>
+                    <td>{run.error_message || (run.demo ? "Demo source" : "")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
-      <section style={cardStyle}>
-        <h2>Results</h2>
-        <p>Demo fixtures only. These are not live listings. Press Run search after changing the sentence.</p>
-        {results.filter((item) => item.status === "match").length === 0 ? (
-          <p>No demo result fits this request yet.</p>
-        ) : null}
-        {results
-          .filter((item) => item.status === "match")
-          .map((item) => (
-            <p key={item.id}>
-              <a href={item.url}>{item.title}</a>
-              <br />
-              {item.summary}
-            </p>
-          ))}
-        {results.some((item) => item.status !== "match") ? (
-          <p>{results.filter((item) => item.status !== "match").length} demo items did not fit this request, so they are not listed.</p>
-        ) : null}
-      </section>
-      <section style={cardStyle}>
-        <h2>Runs</h2>
-        {runs.length === 0 ? <p>No runs yet.</p> : null}
-        <ul>
-          {runs.map((run) => (
-            <li key={run.id}>
-              {run.status} · {run.started_at} UTC{run.error_message ? ` · ${run.error_message}` : ""}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+      {confirming ? (
+        <ConfirmDialog title="Delete this agent?" body="This also removes its saved results." confirmLabel="Delete agent" pending={pending === "delete"} onCancel={() => setConfirming(false)} onConfirm={onDelete} />
+      ) : null}
+      {toast ? <div className="toast" role="status">{toast}</div> : null}
+    </>
   );
+}
+
+export default function AgentDetailPage() {
+  return <AppShell><AgentDetail /></AppShell>;
 }

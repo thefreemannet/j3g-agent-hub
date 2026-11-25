@@ -1,118 +1,106 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { AppShell, api, useHub } from "../../shell";
+import { Alert, StatusBadge, formatUtc } from "../../ui";
 
 function money(cents) {
   return `$${(Number(cents || 0) / 100).toFixed(2)}`;
 }
 
-export default function AccountsPage() {
-  const router = useRouter();
+function Accounts() {
+  const { me } = useHub();
   const [items, setItems] = useState([]);
   const [error, setError] = useState("");
+  const [pendingId, setPendingId] = useState("");
 
   async function load() {
-    const response = await fetch("/api/v1/admin/accounts", { credentials: "include" });
-    if (response.status === 401) {
-      router.push("/login");
+    const result = await api("/api/v1/admin/accounts");
+    if (result.response.status === 401) return;
+    if (!result.response.ok) {
+      setError(result.body?.error?.message || "The accounts could not be loaded.");
       return;
     }
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setError(body?.error?.message || "The accounts could not be loaded.");
-      return;
-    }
-    setItems(body.items || []);
+    setItems(result.body.items || []);
   }
 
-  useEffect(() => {
-    fetch("/api/v1/auth/me", { credentials: "include" })
-      .then(async (response) => {
-        if (response.status === 401) {
-          router.push("/login");
-          return;
-        }
-        const body = await response.json();
-        if (body.csrf_token) {
-          sessionStorage.setItem("agent_hub_csrf", body.csrf_token);
-        }
-        await load();
-      })
-      .catch(() => setError("The hub could not be reached."));
-  }, []);
+  useEffect(() => { if (me) load(); }, [me]);
 
   async function review(id, status) {
     setError("");
-    const response = await fetch(`/api/v1/admin/accounts/${id}/review`, {
+    setPendingId(id + status);
+    const result = await api(`/api/v1/admin/accounts/${id}/review`, {
       method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": sessionStorage.getItem("agent_hub_csrf") || "",
-      },
       body: JSON.stringify({ status }),
     });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setError(body?.error?.message || "The account could not be updated.");
+    setPendingId("");
+    if (!result.response.ok) {
+      setError(result.body?.error?.message || "The account could not be updated.");
       return;
     }
     await load();
   }
 
+  if (me && me.platform_role !== "platform_admin") {
+    return <Alert>An administrator account is required.</Alert>;
+  }
+
   const pending = items.filter((item) => item.account_status === "pending");
 
   return (
-    <main style={{ maxWidth: 980, margin: "0 auto", padding: "48px 20px" }}>
-      <p style={{ letterSpacing: "0.08em", textTransform: "uppercase", fontSize: 13 }}>J3G Agent Hub</p>
-      <h1 style={{ fontWeight: 500, fontSize: 36 }}>Accounts</h1>
-      <p>New accounts wait here until you approve them. Usage is counted per account.</p>
-      {error ? <p>{error}</p> : null}
-      <section style={{ marginTop: 24, padding: 20, background: "#fff", border: "1px solid #d9d3c7" }}>
-        <h2 style={{ marginTop: 0, fontSize: 22 }}>Waiting for approval</h2>
-        {pending.length === 0 ? <p>No accounts are waiting.</p> : null}
+    <>
+      <header className="page-head">
+        <div>
+          <p className="kicker">Accounts</p>
+          <h1>Account approval</h1>
+          <p className="lede">New accounts wait here until you approve them. Usage is counted per account.</p>
+        </div>
+      </header>
+      {error ? <Alert>{error}</Alert> : null}
+      <section className="panel" style={{ marginBottom: 24 }}>
+        <h2>Waiting for approval</h2>
+        {pending.length === 0 ? <p className="help">No accounts are waiting.</p> : null}
         {pending.map((item) => (
-          <p key={item.id}>
-            {item.display_name} · {item.email}{" "}
-            <button type="button" onClick={() => review(item.id, "approved")} style={{ padding: "4px 10px" }}>
-              Approve
-            </button>{" "}
-            <button type="button" onClick={() => review(item.id, "rejected")} style={{ padding: "4px 10px" }}>
-              Reject
-            </button>
-          </p>
+          <div className="spread" key={item.id} style={{ padding: "12px 0", borderBottom: "1px solid var(--border)" }}>
+            <div>
+              <strong>{item.display_name}</strong>
+              <div className="help">{item.email}</div>
+            </div>
+            <div className="row">
+              <button type="button" className="btn btn-primary" disabled={pendingId === item.id + "approved"} onClick={() => review(item.id, "approved")}>Approve</button>
+              <button type="button" className="btn btn-danger" disabled={pendingId === item.id + "rejected"} onClick={() => review(item.id, "rejected")}>Reject</button>
+            </div>
+          </div>
         ))}
       </section>
-      <section style={{ marginTop: 24, overflowX: "auto" }}>
-        <h2 style={{ fontSize: 22 }}>Usage</h2>
-        <table style={{ width: "100%", borderCollapse: "collapse", background: "#fff" }}>
+      <section className="panel table-wrap">
+        <h2>Usage</h2>
+        <table>
           <thead>
             <tr>
-              {["Account", "Status", "Agents", "Runs", "Tokens in", "Tokens out", "Recorded fees", "Last sign-in"].map((label) => (
-                <th key={label} style={{ textAlign: "left", borderBottom: "1px solid #d9d3c7", padding: 8 }}>{label}</th>
-              ))}
+              {["Account", "Status", "Agents", "Runs", "Tokens in", "Tokens out", "Recorded fees", "Last sign-in"].map((label) => <th key={label}>{label}</th>)}
             </tr>
           </thead>
           <tbody>
             {items.map((item) => (
               <tr key={item.id}>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.username || item.display_name}<br />{item.email}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.account_status}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.agents}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.runs}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.input_tokens}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.output_tokens}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{money(item.fee_cents)}</td>
-                <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{item.last_seen ? item.last_seen.replace("T", " ").slice(0, 16) : "none"}</td>
+                <td>{item.username || item.display_name}<div className="help">{item.email}</div></td>
+                <td><StatusBadge state={item.account_status} /></td>
+                <td className="nums">{item.agents}</td>
+                <td className="nums">{item.runs}</td>
+                <td className="nums">{item.input_tokens}</td>
+                <td className="nums">{item.output_tokens}</td>
+                <td className="nums">{money(item.fee_cents)}</td>
+                <td className="nums">{item.last_seen ? formatUtc(item.last_seen) : "none"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
-      <p>
-        <a href="/agents">Back to agents</a>
-      </p>
-    </main>
+    </>
   );
+}
+
+export default function AccountsPage() {
+  return <AppShell><Accounts /></AppShell>;
 }

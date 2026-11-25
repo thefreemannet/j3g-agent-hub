@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>J3G Agent Hub — Capabilities and how the agents work</title>
+<style>
+  @page { size: letter; margin: 0.7in 0.75in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, "Times New Roman", serif; color: #1c2430; font-size: 11.5pt; line-height: 1.45; }
+  h1 { font-weight: 500; font-size: 26pt; margin: 0 0 6px; }
+  h2 { font-weight: 500; font-size: 16pt; margin: 1.35em 0 0.35em; page-break-after: avoid; }
+  h3 { font-weight: 500; font-size: 13pt; margin: 1em 0 0.25em; page-break-after: avoid; }
+  p { margin: 0.4em 0 0.7em; }
+  ul, ol { margin: 0.2em 0 0.8em; padding-left: 1.2em; }
+  li { margin: 0.15em 0; }
+  .kicker { letter-spacing: 0.08em; text-transform: uppercase; font-size: 10pt; margin: 0; }
+  .meta { color: #5c564c; margin-top: 0; }
+  .callout { background: #f4f1ea; border: 1px solid #d9d3c7; padding: 10px 14px; margin: 12px 0 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 10pt; margin: 8px 0 14px; page-break-inside: auto; }
+  th, td { border-bottom: 1px solid #d9d3c7; text-align: left; vertical-align: top; padding: 4px 8px 4px 0; }
+  th { font-weight: 600; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 10pt; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<p class="kicker">J3G Agent Hub</p>
+<h1>Capabilities and how the agents work</h1>
+<p class="meta">24 November 2026. This describes the system as it runs today.</p>
+
+<div class="callout">
+  <p>An agent watches a topic you write in one sentence and keeps the results that fit. Results are labeled demo fixtures. An agent does not search the live web, and it does not apply, buy, book, or contact anyone.</p>
+</div>
+
+<h2>1. What the product is</h2>
+<p>J3G Agent Hub is a private workspace for specialized agents. A person signs in, picks a template, names an agent, and writes what it should look for. The agent can be run by hand or on a schedule. Each agent keeps its own results.</p>
+<p>The public address <code>http://agents.j3gdigital.com</code> opens on the sign-in page. After sign-in, the pages are Overview, Marketplace, My agents, Notifications, Workspace, and Account. A platform administrator also sees Accounts.</p>
+<p>The stack is a Next.js site, a FastAPI service, PostgreSQL, and Redis with a Celery worker and scheduler. The site is on port 3000. The API is on port 8000. Postgres and Redis are not published to the network.</p>
+
+<h2>2. What you can do</h2>
+<ul>
+  <li>Create an account. A new account stays closed until an administrator approves it.</li>
+  <li>Sign in with a username or email. The password needs at least 12 characters, with a letter and a number.</li>
+  <li>Search the marketplace and create an agent from any of the 50 templates.</li>
+  <li>Write one sentence, such as <em>flight under 300 from Miami to Arizona</em>.</li>
+  <li>Run the agent immediately, or choose every hour, every day, or every week.</li>
+  <li>Read the demo results that fit the sentence. Results that do not fit are left off the list.</li>
+  <li>Receive one in-app notice the first time a result matches. A later run of the same result does not send another notice.</li>
+  <li>Pause, resume, edit, or delete an agent. Deleting an agent removes its saved results.</li>
+  <li>Invite another person into the workspace. The owner and admins can invite. A member cannot.</li>
+  <li>Approve or reject new accounts, if you are a platform administrator.</li>
+</ul>
+
+<h2>3. What an agent will not do</h2>
+<p>Every template carries the same limit. The agent may research and keep notes. It may not take an action for you.</p>
+<ul>
+  <li>It does not apply for a job, purchase a product, book a trip, send a message, post, trade, or file a form.</li>
+  <li>It does not run shell commands, read the file system, or scan the local network.</li>
+  <li>A sentence that asks it to purchase, apply, or run a system command is rejected when you save the agent.</li>
+  <li>It does not call a live language model in the current deployment. The model setting is mock.</li>
+  <li>It does not call a live search engine. The source is a fixed set of demo rows, plus one demo row built from your sentence.</li>
+</ul>
+
+<h2>4. The catalog</h2>
+<p>There are 12 categories and 50 templates. All 50 can be created. All 50 return demo fixtures. The template chooses the sample rows that sit beside the row built from your sentence. The sentence, not the template name, decides which of those rows are kept.</p>
+<table>
+  <thead><tr><th>Category</th><th>Templates</th></tr></thead>
+  <tbody>
+    <tr><td>Jobs &amp; Careers</td><td>Job Hunter, Salary Tracker, Remote Jobs, Certifications &amp; Career Development</td></tr>
+    <tr><td>Real Estate</td><td>Home Buyer, Apartment Finder, Property Price Reduction, Neighborhood Research</td></tr>
+    <tr><td>Shopping &amp; Deals</td><td>Product Price Tracker, Product Availability, Discounts &amp; Coupons, Product Comparison</td></tr>
+    <tr><td>Business &amp; Sales</td><td>Lead Generation, Competitor Monitoring, Government Contracts, Supplier Research</td></tr>
+    <tr><td>Finance &amp; Investments</td><td>Market News, Interest Rate Monitoring, Economic Reports, Company Filings</td></tr>
+    <tr><td>Technology &amp; IT</td><td>Cybersecurity Alerts, Software Updates, Hardware Releases, Technology Research</td></tr>
+    <tr><td>Education &amp; Research</td><td>Scholarship Finder, Online Courses, Scientific Papers, Academic Research Assistant, Research Monitor, Custom Research</td></tr>
+    <tr><td>Travel &amp; Tourism</td><td>Flight Deals, Hotel Finder, Travel Requirements, Vacation Package</td></tr>
+    <tr><td>Marketing &amp; Content</td><td>YouTube Trends, SEO Research, Social Media Trends, Content Ideas</td></tr>
+    <tr><td>Health &amp; Wellness</td><td>Medical Research, Health News, Product Recall, Wellness Research</td></tr>
+    <tr><td>Government &amp; Legal</td><td>Regulation Changes, Public Records Research, Immigration Updates, Government Programs</td></tr>
+    <tr><td>Engineering &amp; HVAC</td><td>Building Automation Technology, HVAC Equipment Documentation, Energy Regulations, HVAC Industry News</td></tr>
+  </tbody>
+</table>
+<p>Six templates also carry a small hand-written sample catalog: Job Hunter, Home Buyer, Product Price Tracker, Research Monitor, Flight Deals, and Custom Research. The other templates each have two topic samples. Every template then receives one extra demo row written from the sentence you saved.</p>
+
+<h2>5. How you set up an agent</h2>
+<p>The same form is used for every template.</p>
+<ul>
+  <li><strong>Name.</strong> A label in your list. It does not change the search.</li>
+  <li><strong>What to look for.</strong> One sentence. This is the request.</li>
+  <li><strong>Must mention, optional.</strong> Comma-separated words. If you fill this in, these words are required instead of the words taken from the sentence.</li>
+  <li><strong>Skip, optional.</strong> Comma-separated words. A result is dropped if it contains any of them.</li>
+  <li><strong>Schedule.</strong> Only when you press Run, every hour, every day, or every week. The shortest schedule is one hour. Times are stored in UTC.</li>
+</ul>
+<p>Pressing Run search saves the form first, then runs. You do not have to press Save separately before a run.</p>
+
+<h2>6. How the sentence is read</h2>
+<p>The sentence is turned into criteria before any row is judged. You do not have to fill in a separate price box or route box.</p>
+<ul>
+  <li><strong>Top price.</strong> “Under 300”, “below 300”, “less than 300”, “cheaper than 300”, “at most 300”, or “max 300” sets a maximum price of 300.</li>
+  <li><strong>Floor.</strong> “Over”, “above”, “more than”, or “at least” sets a minimum. A number of 10,000 or more is read as minimum yearly pay. A smaller number is read as a minimum price.</li>
+  <li><strong>Route.</strong> “From Miami to Arizona” sets the origin and the destination. Each place can be up to four words, such as “New York” or “Los Angeles”.</li>
+  <li><strong>Words that must appear.</strong> The remaining words of three or more letters are required, up to eight words. Small words such as “the”, “from”, and “to” are ignored, and so are the price words already used above.</li>
+</ul>
+<p>For <em>flight under 300 from Miami to Arizona</em>, the agent keeps a demo result only when the price is at most 300, the route is Miami to Arizona, and the result mentions flight, Miami, and Arizona.</p>
+<p>If the sentence names no price, route, or specific words, every demo row for that template is kept. That is why a vague sentence such as “watch” returns the template’s samples.</p>
+<p>Relevance is the percent of those criteria that passed. It is not a probability. If any required criterion fails, the row is rejected even when the others pass. If you asked for a price and the row has no price, that row is rejected.</p>
+
+<h2>7. What happens when an agent runs</h2>
+<p>A run is refused if the agent is paused. The same run key is never executed twice. A scheduled run uses a key built from the agent and the scheduled time, so a repeated tick does not duplicate that slot.</p>
+<ol>
+  <li>The mock source loads the template’s sample rows.</li>
+  <li>It adds one demo row built from the sentence. The title is the sentence. If you set a top price, the sample price is about 80 percent of that cap. If you named a route, the row includes that route. The link is on example.com, and the same sentence always produces the same link.</li>
+  <li>Each row is judged against the criteria from the sentence and from Must mention / Skip.</li>
+  <li>Matching rows are saved. A row already saved for that agent is updated, not copied.</li>
+  <li>The page lists only the rows that fit. It also says how many demo items were left out.</li>
+  <li>The first time a row matches, one in-app notification is created. The notice says it is a demo fixture.</li>
+  <li>Three review steps are recorded: research, analysis, and verification. They attach a note. They do not change which rows matched.</li>
+  <li>The run is marked succeeded, and a usage event is stored with zero tokens and zero fee.</li>
+</ol>
+<p>A query that contains the words “force-source-failure” is the test hook that makes the source fail. A failed run is saved as failed, and a later run with a normal sentence can succeed.</p>
+
+<div class="keep">
+<h3>Worked example</h3>
+<p>You create a Trip agent from Travel Requirements and write <em>flight under 300 from Miami to Arizona</em>.</p>
+<ul>
+  <li>The health-form note and the passport note do not mention that flight, route, and price, so they are left off the list.</li>
+  <li>The row built from the sentence is kept. Its sample price is 240, and its summary names the route Miami to Arizona.</li>
+  <li>The summary says it is a demo fixture, not a live listing. It is not a bookable fare.</li>
+</ul>
+</div>
+
+<h2>8. How the multi-agent part works</h2>
+<p>There are two layers. They do different jobs.</p>
+<h3>Many agents in one workspace</h3>
+<p>A workspace can hold many agents at once, up to the workspace limit. The default limit is 10 active agents. Each agent has its own template, sentence, schedule, and results. A job agent and a trip agent do not share results, and they do not read each other’s notes.</p>
+<p>The scheduler looks for due agents about once a minute. Each due agent is run on its own, as that agent’s owner, inside that agent’s workspace. One workspace cannot see another workspace’s agents, results, or notices. If a source fails, that run is marked failed and the scheduler continues with the other due agents.</p>
+<p>You can close the browser. Hourly, daily, and weekly agents still run, because the worker and the scheduler run on the server. Manual agents run only when someone presses Run search.</p>
+<h3>Three review roles on every run</h3>
+<p>After the rows are judged, every run records three roles in a fixed order:</p>
+<ol>
+  <li><strong>Research</strong> looks at the titles that the source returned.</li>
+  <li><strong>Analysis</strong> looks at the same titles.</li>
+  <li><strong>Verification</strong> looks at the same titles.</li>
+</ol>
+<p>Each role is one call, and the run stops at three calls. In the current deployment each call returns the same fixture note: “Checked the supplied demo fixtures. No live model was called.” The roles do not browse, buy, or call Ollama.</p>
+<p>Prices, routes, required words, duplicates, and the decision to keep or drop a row are made in ordinary code. A review note cannot override that decision. The product can detect whether the Swarms library is installed, but the review still uses the fixture model. It does not hand the task to a live swarm.</p>
+<p>The agents do not message each other, split one sentence among themselves, or vote. “Multi-agent” here means many independent watchers in a workspace, plus this fixed three-step note on each run.</p>
+
+<h2>9. Results, duplicates, and notices</h2>
+<ul>
+  <li>A result stores a title, a summary, a source link, the time it was retrieved, and whether it matched.</li>
+  <li>The same link for the same agent is one result. Running again does not create a second copy.</li>
+  <li>A result published within 14 days is marked current. An older date is stale. A missing date is unverified.</li>
+  <li>Notices are in-app only. Email delivery is not configured, and turning on email in preferences does not send mail.</li>
+  <li>A repeat match does not create a second notice.</li>
+</ul>
+
+<h2>10. Accounts, roles, and isolation</h2>
+<ul>
+  <li>Passwords are stored with Argon2id. Five failed sign-ins lock the account for 15 minutes.</li>
+  <li>The session is an HttpOnly cookie named <code>agent_hub_session</code>. It lasts 14 days. Changes other than sign-in, sign-out, and registration send a CSRF token.</li>
+  <li>The site is served over HTTP, so the cookie is not marked Secure. HTTPS is still required before treating the public address as production.</li>
+  <li>Workspace roles are owner, admin, and member. Platform administrator is a separate role used to approve accounts.</li>
+  <li>PostgreSQL is the system of record. Tenant tables use row-level security. The application connects as a role that cannot bypass those policies. A query without a workspace context fails closed.</li>
+  <li>A person in one workspace cannot read or change another workspace’s agents, results, or notices, including by guessing an id.</li>
+</ul>
+
+<h2>11. What is on, and what is prepared but off</h2>
+<table>
+  <thead><tr><th>Piece</th><th>Today</th></tr></thead>
+  <tbody>
+    <tr><td>Search</td><td>Mock source. Demo rows only. No live web search and no paid search key.</td></tr>
+    <tr><td>Model</td><td>Mock. The three review steps use the fixture note.</td></tr>
+    <tr><td>Ollama</td><td>A provider exists and is tested. It is not selected. The live setting stays mock, and the Ollama host is not called.</td></tr>
+    <tr><td>Prune</td><td>A provider exists and is tested. It is off. If it is selected while disabled, the call fails. It does not fall back to another provider.</td></tr>
+    <tr><td>Email</td><td>Not configured. Notices stay in the application.</td></tr>
+    <tr><td>Outbound web</td><td>Private and metadata addresses are blocked. The Ollama host is allowed only if that provider is selected.</td></tr>
+  </tbody>
+</table>
+
+<h2>12. What you need to run it</h2>
+<ul>
+  <li>Docker and Docker Compose, and a copy of the repository.</li>
+  <li>A <code>.env</code> file next to <code>docker-compose.yml</code>, copied from <code>.env.example</code>. It holds two passwords. <code>APP_DB_PASSWORD</code> must match the application role password in <code>infra/postgres/init.sql</code>. <code>MIGRATE_DB_PASSWORD</code> is the database owner password. No model key or search key is required.</li>
+</ul>
+<p>Start the stack with <code>docker compose up --build</code>. Open <code>http://127.0.0.1:3000</code>. Create the first administrator inside the API container:</p>
+<p><code>docker compose exec api python -m app.cli create-admin --email you@example.com --password "&lt;choose one&gt;" --name "Your Name"</code></p>
+<p>Then sign in, search the marketplace, write one sentence, and press Run. <code>GET /health/ready</code> on port 8000 returns 200 when Postgres answers.</p>
+
+<h2>13. A short picture of one run</h2>
+<ol>
+  <li>You write a sentence and press Run search.</li>
+  <li>The API saves the agent, then asks the mock source for demo rows plus one row shaped by that sentence.</li>
+  <li>Ordinary code keeps the rows that fit the price, the route, and the required words.</li>
+  <li>The three review roles attach a fixture note and do not change the keep-or-drop decision.</li>
+  <li>The page shows the kept demo rows. A new match creates one in-app notice.</li>
+  <li>If the schedule is hourly, daily, or weekly, the worker repeats that same path while the page is closed. The shortest gap is one hour.</li>
+</ol>
+<p>That is the whole product today: many independent watchers, a sentence that decides what is kept, and a three-step fixture review that does not take an action and does not call a live model.</p>
+</body>
+</html>
