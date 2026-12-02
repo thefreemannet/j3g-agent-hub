@@ -22,9 +22,9 @@ def list_notifications(session: Session, workspace_id, user_id) -> list[dict]:
             "agent_id": str(row.agent_id) if row.agent_id else None,
             "read": row.read_at is not None,
             "created_at": row.created_at.isoformat() if row.created_at else None,
-            "demo": True,
+            "demo": "demo fixture" in (row.body or "").lower() or (row.title or "").lower().startswith("new demo match"),
         }
-        for row in rows[:50]
+        for row in rows[:500]
     ]
 
 

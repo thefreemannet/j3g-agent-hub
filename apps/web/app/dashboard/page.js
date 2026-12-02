@@ -36,8 +36,8 @@ function Overview() {
         return {
           id: agent.id,
           lastRun: runs.body.items?.[0]?.started_at || null,
-          matches: (results.body.items || []).filter((item) => item.status === "match").length,
-          recent: (results.body.items || []).filter((item) => item.status === "match").slice(0, 1),
+          matches: (results.body.items || []).filter((item) => item.status === "match" && !item.demo).length,
+          recent: (results.body.items || []).filter((item) => item.status === "match" && !item.demo).slice(0, 1),
         };
       }));
       if (active) setRows(detail);
@@ -123,7 +123,7 @@ function Overview() {
           </section>
           <section className="panel">
             <h2>Recent matches</h2>
-            {recent.length === 0 ? <p className="help">No matching demo results yet.</p> : null}
+            {recent.length === 0 ? <p className="help">No web pages saved yet.</p> : null}
             {recent.slice(0, 5).map((item) => (
               <article className="result" key={item.id} style={{ marginTop: 14 }}>
                 <Link href={`/agents/${item.agentId}`}>{item.title}</Link>
@@ -131,7 +131,7 @@ function Overview() {
                 <p>{item.summary}</p>
               </article>
             ))}
-            <p className="help" style={{ marginTop: 12 }}>Relevance is the share of criteria that passed, not a probability. Results are demo fixtures.</p>
+            <p className="help" style={{ marginTop: 12 }}>These are pages found on the web. The agent does not book or buy.</p>
           </section>
         </div>
       )}

@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AppShell, api } from "../../shell";
 import { Alert, ConfirmDialog, Freshness, ScheduleSelect, StatusBadge, formatUtc } from "../../ui";
+import { taskExample } from "../../task-examples";
+
+const TRAVEL = new Set(["travel-watch", "hotel-finder", "travel-requirements", "vacation-packages"]);
 
 function AgentDetail() {
   const router = useRouter();
@@ -17,12 +20,17 @@ function AgentDetail() {
   const [keywords, setKeywords] = useState("");
   const [exclude, setExclude] = useState("");
   const [cadence, setCadence] = useState("manual");
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
+  const [departOn, setDepartOn] = useState("");
+  const [returnOn, setReturnOn] = useState("");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [pending, setPending] = useState("");
   const [confirming, setConfirming] = useState(false);
 
   async function load() {
+    if (!agentId || agentId === "undefined") return;
     const [agentResult, runResult, resultResult] = await Promise.all([
       api(`/api/v1/agents/${agentId}`),
       api(`/api/v1/agents/${agentId}/runs`),
@@ -36,12 +44,17 @@ function AgentDetail() {
       setError(agentResult.body?.error?.message || "That agent was not found.");
       return;
     }
+    setError("");
     const row = agentResult.body;
     setAgent(row);
     setName(row.name || "");
     setTask(row.task || "");
     setKeywords((row.filters?.keywords || []).join(", "));
     setExclude((row.filters?.exclude || []).join(", "));
+    setOrigin(row.filters?.origin || "");
+    setDestination(row.filters?.destination || "");
+    setDepartOn(row.filters?.depart_on || "");
+    setReturnOn(row.filters?.return_on || "");
     setCadence(row.cadence || "manual");
     setRuns(runResult.body.items || []);
     setResults(resultResult.body.items || []);
@@ -49,16 +62,29 @@ function AgentDetail() {
 
   useEffect(() => { load(); }, [agentId]);
 
+  const travel = TRAVEL.has(agent?.template_slug) || TRAVEL.has(agent?.agent_type);
+  const example = taskExample(agent?.template_slug || agent?.agent_type);
+
   function filters() {
     const next = {};
     if (keywords.trim()) next.keywords = keywords.split(",").map((part) => part.trim()).filter(Boolean);
     if (exclude.trim()) next.exclude = exclude.split(",").map((part) => part.trim()).filter(Boolean);
+    if (travel) {
+      if (origin.trim()) next.origin = origin.trim();
+      if (destination.trim()) next.destination = destination.trim();
+      if (departOn) next.depart_on = departOn;
+      if (returnOn) next.return_on = returnOn;
+    }
     return next;
   }
 
   function validate() {
     if (!name.trim()) return "Enter an agent name.";
-    if (!task.trim()) return "Write one sentence about what to look for.";
+    if (travel) {
+      if (!origin.trim() || !destination.trim() || !departOn) return "Enter the origin, destination, and depart date.";
+    } else if (!task.trim()) {
+      return "Write one sentence about what to look for.";
+    }
     return "";
   }
 
@@ -118,7 +144,7 @@ function AgentDetail() {
     router.push("/agents");
   }
 
-  const matches = results.filter((item) => item.status === "match");
+  const matches = results.filter((item) => item.status === "match" && !item.demo);
   const leftOut = results.filter((item) => item.status !== "match").length;
   const paused = agent?.state !== "active";
 
@@ -128,7 +154,7 @@ function AgentDetail() {
         <div>
           <p className="kicker">{agent?.template_slug || "Agent"}</p>
           <h1>{agent ? agent.name : "Agent"}</h1>
-          <p className="lede">{agent?.understood}</p>
+          <p className="lede">{agent && task.trim() === (agent.task || "").trim() ? agent.understood : "Save to apply this request."}</p>
         </div>
         {agent ? <StatusBadge state={agent.state} /> : null}
       </header>
@@ -142,10 +168,31 @@ function AgentDetail() {
               <span>Agent name</span>
               <input value={name} onChange={(event) => setName(event.target.value)} />
             </label>
+            {travel ? (
+              <>
+                <label className="field">
+                  <span>Origin</span>
+                  <input value={origin} onChange={(event) => setOrigin(event.target.value)} placeholder="Miami" />
+                </label>
+                <label className="field">
+                  <span>Destination</span>
+                  <input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="Arizona" />
+                </label>
+                <label className="field">
+                  <span>Depart</span>
+                  <input type="date" value={departOn} onChange={(event) => setDepartOn(event.target.value)} />
+                </label>
+                <label className="field">
+                  <span>Return, optional</span>
+                  <input type="date" value={returnOn} onChange={(event) => setReturnOn(event.target.value)} />
+                  <span className="help">Leave the return empty for a one-way trip. The result link opens this route and these dates.</span>
+                </label>
+              </>
+            ) : null}
             <label className="field">
               <span>What to look for</span>
-              <textarea value={task} onChange={(event) => setTask(event.target.value)} aria-describedby="detail-task-help" />
-              <span className="help" id="detail-task-help">One sentence. “Under 300” sets a top price. “From Miami to Arizona” sets a route.</span>
+              <textarea value={task} onChange={(event) => setTask(event.target.value)} placeholder={example.placeholder} aria-describedby="detail-task-help" />
+              <span className="help" id="detail-task-help">Example: {example.placeholder}. {example.help}</span>
             </label>
             <label className="field">
               <span>Must mention, optional</span>
@@ -177,14 +224,14 @@ function AgentDetail() {
           </form>
           <section className="panel">
             <h2>Saved results</h2>
-            <p className="help">Demo fixtures. Freshness comes from the publication time, not the retrieval time. Relevance is the share of criteria that passed.</p>
-            {matches.length === 0 ? <p style={{ marginTop: 12 }}>No demo result fits this request yet.</p> : null}
+            <p className="help">Pages from a public web search for this request. Open a link to read it. This agent does not book or buy.</p>
+            {matches.length === 0 ? <p style={{ marginTop: 12 }}>No web page is saved yet. Run search to look this up.</p> : null}
             {matches.map((item) => (
               <article className="result" key={item.id} style={{ marginTop: 14 }}>
                 <a href={item.url} target="_blank" rel="noreferrer">{item.title}</a>
                 <p>{item.summary}</p>
                 <p className="help">
-                  <span className="badge">Demo fixture</span>{" "}
+                  {item.demo ? <span className="badge">Demo fixture</span> : <span className="badge badge-cyan">Web</span>}{" "}
                   <Freshness value={item.freshness} />{" "}
                   <span className="nums">relevance {item.relevance}</span>
                   {" · "}source {item.source}

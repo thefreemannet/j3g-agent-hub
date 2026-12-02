@@ -109,7 +109,7 @@ export function AppShell({ children }) {
             })}
           </nav>
           <div className="sidebar-foot">
-            <p className="env-note">Demo fixtures · sample results</p>
+            <p className="env-note">Web search · does not book or buy</p>
             <button type="button" className="account-chip" aria-expanded={menu} aria-controls="account-menu" onClick={() => setMenu((value) => !value)}>
               <span className="avatar">{initials(me?.display_name || me?.username)}</span>
               <span>

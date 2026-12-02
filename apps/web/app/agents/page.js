@@ -29,7 +29,7 @@ function Agents() {
       ]);
       return [agent.id, {
         lastRun: runs.body.items?.[0]?.started_at || null,
-        matches: (results.body.items || []).filter((item) => item.status === "match").length,
+        matches: (results.body.items || []).filter((item) => item.status === "match" && !item.demo).length,
       }];
     }));
     setExtra(Object.fromEntries(details));

@@ -62,6 +62,73 @@ def test_catalog_is_complete_and_repeatable(database):
     assert database.scalar(select(func.count()).select_from(AgentTemplate)) == counts["templates"]
 
 
+def test_travel_dates_build_a_direct_trip_link():
+    from app.providers.web_search import trip_links
+    from app.services.agents import clean_filters
+    from app.services.request_text import search_query
+
+    saved = clean_filters(
+        {"origin": "Miami", "destination": "Arizona", "depart_on": "2026-12-15", "return_on": "2026-12-22"}
+    )
+    query = search_query("flight under 300", saved)
+    assert query == "flights from Miami to Arizona on 2026-12-15 through 2026-12-22"
+    hits = trip_links("Miami", "Arizona", "2026-12-15", "2026-12-22")
+    urls = " ".join(hit.url for hit in hits)
+    assert "https://www.google.com/travel/flights?q=" in urls
+    assert "2026-12-15" in urls and "Arizona" in urls
+    assert "https://www.kayak.com/flights/Miami-Arizona/2026-12-15/2026-12-22" in urls
+    assert "expedia.com/Flights-Search" in urls
+
+
+def test_a_long_home_brief_searches_for_apartments_not_the_template_name():
+    from app.providers.web_search import keep_result
+    from app.services.request_text import search_query
+
+    brief = "\n".join(
+        [
+            "# J3G Agent Hub — Real Estate Property Finder",
+            "You are an autonomous Real Estate AI Agent.",
+            "| Property type | Apartment or condominium for purchase |",
+            "| Bedrooms | Minimum 2 |",
+            "| Bathrooms | Minimum 2 full bathrooms |",
+            "| Location | [ENTER CITY, ZIP CODE, OR SEARCH RADIUS] |",
+        ]
+    )
+    query = search_query(brief)
+    assert "agent hub" not in query.lower()
+    assert "apartments" in query
+    assert "condominiums" in query
+    assert "2 bedroom" in query
+    assert "enter city" not in query.lower()
+    assert search_query("flight under 300 from miami to arizona") == "flight under 300 from miami to arizona"
+    assert keep_result("Agent Hub — AI-Powered CRM", "leads and commissions", "https://www.agenthubapp.com/", query) is False
+    assert keep_result("User Login", "Sign in", "https://example.com/login", query) is False
+    assert keep_result("2 bedroom apartments for sale", "Condo listings", "https://www.example.com/apartments", query) is True
+    from app.services.request_text import city_gap
+
+    assert "city" in city_gap(brief).lower()
+    assert city_gap(brief.replace("[ENTER CITY, ZIP CODE, OR SEARCH RADIUS]", "Tampa")) == ""
+    job = "HVAC technician salary in Miami"
+    assert keep_result("Salary guide: HVAC technician in Miami", "Pay ranges", "https://example.com/pay", job) is True
+    assert keep_result("Welcome to our website", "Read the latest posts", "https://example.com/", job) is False
+
+
+def test_web_search_keeps_real_links_and_drops_ads():
+    from app.providers.web_search import parse_duckduckgo_lite
+
+    html = """
+    <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.example.com%2Fflights%2Fmia&amp;rut=abc" class='result-link'>$83 Cheap Flights from Miami</a>
+    <td class='result-snippet'>Miami to Phoenix sample fare.</td>
+    <a href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fduckduckgo.com%2Fy.js%3Fad_domain%3Daa.com" class='result-link'>Sponsored fare</a>
+    """
+    hits = parse_duckduckgo_lite(html)
+    assert len(hits) == 1
+    assert hits[0].url == "https://www.example.com/flights/mia"
+    assert hits[0].title.startswith("$83")
+    assert "Phoenix" in hits[0].summary
+    assert hits[0].metadata["live"] is True
+
+
 def test_every_template_has_a_demo_source(database):
     from app.providers import MockSearchSource
     from app.services.catalog import TEMPLATES
@@ -243,7 +310,40 @@ def test_a_sentence_keeps_only_demo_results_that_fit(database):
     assert any("miami" in f"{item['title']} {item['summary']}".lower() for item in matches)
     assert any("240" in item["summary"] for item in matches)
     assert any("health document" in item["title"].lower() for item in left_out)
-    assert agent["understood"].startswith("A demo result is kept only when it fits")
+    assert agent["understood"].startswith("A result is kept only when it fits")
+
+
+def test_a_home_brief_without_a_city_does_not_search(database):
+    from app.providers import SearchError
+
+    user, workspace_id = _owner(database, "city@example.com", "City")
+    task = "\n".join(
+        [
+            "Find an apartment for purchase.",
+            "| Location | [ENTER CITY, ZIP CODE, OR SEARCH RADIUS] |",
+        ]
+    )
+    agent = create_agent(database, workspace_id, user.id, "apartment-finder", "Home", task, {}, "manual")
+    assert "city" in agent["understood"].lower()
+    with pytest.raises(SearchError) as caught:
+        run_mock_search(database, workspace_id, user.id, agent["id"])
+    assert "city" in caught.value.message.lower()
+
+
+def test_research_can_mention_a_purchase_price(database):
+    user, workspace_id = _owner(database, "home@example.com", "Home")
+    task = "\n".join(
+        [
+            "Find an apartment or condo for purchase.",
+            "Bedrooms: Minimum 2.",
+            "Living area: More than 1,000 square feet.",
+            "Include the purchase price, mortgage interest, property taxes, and insurance.",
+        ]
+    )
+    agent = create_agent(database, workspace_id, user.id, "real-estate", "New Home", task, {}, "manual")
+    assert "price at most" not in agent["understood"]
+    assert "price at least" not in agent["understood"]
+    assert "mentioning agent" not in agent["understood"]
 
 
 def test_instructions_cannot_request_a_purchase(database):

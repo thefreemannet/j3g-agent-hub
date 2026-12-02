@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, select, text
@@ -23,6 +23,8 @@ ALLOWED_FILTERS = {
     "product",
     "origin",
     "destination",
+    "depart_on",
+    "return_on",
 }
 CADENCE_MINUTES = {"hourly": 60, "daily": 1440, "weekly": 10080}
 BANNED_TASK = (
@@ -31,8 +33,13 @@ BANNED_TASK = (
     "/bin/sh",
     "ignore previous",
     "system prompt",
-    "purchase ",
+    "purchase this",
+    "purchase it",
+    "purchase for me",
+    "buy this",
+    "buy it",
     "buy now",
+    "buy for me",
     "apply for me",
     "os.system",
     "subprocess",
@@ -67,11 +74,26 @@ def clean_filters(filters: dict | None) -> dict:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise AppError("validation_error", "Numeric filters need a number.", 422)
             cleaned[key] = value
+        elif key in {"depart_on", "return_on"}:
+            cleaned[key] = _travel_date(value)
         else:
             if not isinstance(value, str):
                 raise AppError("validation_error", "That filter needs text.", 422)
             cleaned[key] = value.strip()[:120]
+    depart = cleaned.get("depart_on")
+    back = cleaned.get("return_on")
+    if depart and back and back < depart:
+        raise AppError("validation_error", "The return date has to be on or after the depart date.", 422)
     return cleaned
+
+
+def _travel_date(value) -> str:
+    text = str(value or "").strip()
+    try:
+        datetime.strptime(text, "%Y-%m-%d")
+    except ValueError as exc:
+        raise AppError("validation_error", "Use a travel date.", 422) from exc
+    return text
 
 
 def _postgres(session: Session) -> bool:
