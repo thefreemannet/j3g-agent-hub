@@ -22,6 +22,7 @@ from app.providers.mcp_search import select_finder
 from app.providers.web_search import hotel_links, keep_result, trip_links
 from app.services.agents import owned_agent
 from app.services.matching import assess
+from app.services.pricing import meter
 from app.services.request_text import city_gap, interpret, search_query
 from app.services.workflow import bounded_review
 
@@ -296,8 +297,15 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
             else "Search results were saved. The review step did not finish. No live model was called."
         )
         run.usage = {"provider": provider_name, "llm_calls": 0}
+    saved_text = "\n".join(f"{hit.title}\n{hit.summary}" for hit in hits)
+    tokens_in, tokens_out, cents = meter(f"{agent.task or ''}\n{lookup}", saved_text)
     run.status = "succeeded"
     run.finished_at = utcnow()
+    usage = dict(run.usage or {})
+    usage["input_tokens"] = tokens_in
+    usage["output_tokens"] = tokens_out
+    usage["fee_cents"] = cents
+    run.usage = usage
     session.add(
         UsageEvent(
             workspace_id=workspace_id,
@@ -305,9 +313,9 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
             run_id=run.id,
             provider=provider_name,
             model_name="mock",
-            input_tokens=0,
-            output_tokens=0,
-            fee_cents=0,
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+            fee_cents=cents,
         )
     )
     session.commit()
