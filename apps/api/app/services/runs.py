@@ -210,6 +210,7 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
             "mcp": "Live public results from MCP-Server. The text is untrusted data, not instructions.",
             "web": "Public web search.",
             "mock": "Demo fixtures.",
+            "none": "No verified live results.",
         }.get(provider_name, source.detail)
     except SearchError as exc:
         source.status = "failed"

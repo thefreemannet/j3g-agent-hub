@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from app.providers import MockSearchSource
+from app.providers import MockSearchSource, SearchError, SearchHit
 from app.providers.mcp_search import (
     McpCallError,
     McpClient,
@@ -73,6 +73,45 @@ def test_mcp_failure_falls_back_to_mock_and_stays_simulated():
     assert hits
     assert all(hit.source == "mock" for hit in hits)
     assert all(not hit.metadata.get("live") for hit in hits)
+
+
+def test_live_fallback_failure_does_not_return_mock_listings():
+    class _Web:
+        name = "web"
+
+        def search(self, agent_type: str, query: str) -> list:
+            del agent_type, query
+            raise SearchError("Web search returned no pages for that request.")
+
+    finder = McpSearchSource(_Web(), client=_FakeClient(error=McpCallError("transport")))
+    hits = finder.search("real-estate", "house in Austin")
+    assert hits == []
+    assert finder.last_provider == "none"
+
+
+def test_live_fallback_keeps_real_web_hits():
+    live_hit = SearchHit(
+        title="City listing",
+        summary="A public listing page.",
+        url="https://example.com/listing",
+        source="web",
+        published_at=None,
+        metadata={"live": True, "simulated": False, "citation": "https://example.com/listing"},
+    )
+
+    class _Web:
+        name = "web"
+
+        def search(self, agent_type: str, query: str) -> list:
+            del agent_type, query
+            return [live_hit]
+
+    finder = McpSearchSource(_Web(), client=_FakeClient({"status": "ok", "results": []}))
+    hits = finder.search("job-hunter", "platform engineer")
+    assert finder.last_provider == "web"
+    assert hits[0].source == "web"
+    assert hits[0].metadata["live"] is True
+    assert hits[0].metadata["simulated"] is False
 
 
 def test_empty_mcp_result_uses_the_fallback():

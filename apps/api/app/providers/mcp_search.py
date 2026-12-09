@@ -311,12 +311,31 @@ class McpSearchSource:
         except SearchError:
             raise
         except (McpCallError, httpx.HTTPError):
-            self.last_provider = getattr(self.fallback, "name", "web")
+            hits = []
+        if hits:
+            self.last_provider = self.name
+            return hits
+        return self._after_mcp(agent_type, text)
+
+    def _after_mcp(self, agent_type: str, text: str) -> list[SearchHit]:
+        """Use the live provider, or demo fixtures only when that is the configured fallback.
+
+        A live fallback that fails or returns nothing becomes an empty result.
+        It does not continue on to mock listings.
+        """
+
+        if isinstance(self.fallback, MockSearchSource):
+            self.last_provider = "mock"
             return self.fallback.search(agent_type, text)
+        try:
+            hits = self.fallback.search(agent_type, text)
+        except SearchError:
+            self.last_provider = "none"
+            return []
         if not hits:
-            self.last_provider = getattr(self.fallback, "name", "web")
-            return self.fallback.search(agent_type, text)
-        self.last_provider = self.name
+            self.last_provider = "none"
+            return []
+        self.last_provider = getattr(self.fallback, "name", "web")
         return hits
 
     def _client(self) -> McpClient:
