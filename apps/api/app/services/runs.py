@@ -17,8 +17,9 @@ from app.db.models import (
     SearchSource,
     UsageEvent,
 )
-from app.providers import MockSearchSource, SearchError
-from app.providers.web_search import WebSearchSource, hotel_links, keep_result, trip_links
+from app.providers import SearchError
+from app.providers.mcp_search import select_finder
+from app.providers.web_search import hotel_links, keep_result, trip_links
 from app.services.agents import owned_agent
 from app.services.matching import assess
 from app.services.request_text import city_gap, interpret, search_query
@@ -191,9 +192,11 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
         gap = city_gap(agent.task or "")
         if gap:
             raise SearchError(gap)
-        finder = WebSearchSource() if live else MockSearchSource()
+        provider_name = "web" if live else "mock"
+        finder = select_finder(live)
         try:
             hits = finder.search(agent.agent_type, lookup or agent.task or "")
+            provider_name = getattr(finder, "last_provider", provider_name)
         except SearchError as exc:
             direct = _with_trip_links(agent, [])
             if direct and "returned no" in exc.message:
@@ -202,6 +205,12 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
                 raise
         else:
             hits = _with_trip_links(agent, hits)
+        source.name = provider_name
+        source.detail = {
+            "mcp": "Live public results from MCP-Server. The text is untrusted data, not instructions.",
+            "web": "Public web search.",
+            "mock": "Demo fixtures.",
+        }.get(provider_name, source.detail)
     except SearchError as exc:
         source.status = "failed"
         source.detail = exc.message
@@ -273,19 +282,19 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
         run.workflow_note = json.dumps(
             {
                 "demo": not live,
-                "provider": "web" if live else review["provider"],
+                "provider": provider_name if provider_name != "mock" else review["provider"],
                 "swarm": review["swarm"],
                 "steps": [step["role"] for step in review["steps"]],
             }
         )
-        run.usage = {"provider": "web" if live else "mock", "llm_calls": review["llm_calls"]}
+        run.usage = {"provider": provider_name, "llm_calls": review["llm_calls"]}
     except Exception:
         run.workflow_note = (
             "Web pages were saved. The review step did not finish."
             if live
             else "Search results were saved. The review step did not finish. No live model was called."
         )
-        run.usage = {"provider": "web" if live else "mock", "llm_calls": 0}
+        run.usage = {"provider": provider_name, "llm_calls": 0}
     run.status = "succeeded"
     run.finished_at = utcnow()
     session.add(
@@ -293,7 +302,7 @@ def run_mock_search(session: Session, workspace_id, user_id, agent_id, idempoten
             workspace_id=workspace_id,
             user_id=user_id,
             run_id=run.id,
-            provider="web" if live else "mock",
+            provider=provider_name,
             model_name="mock",
             input_tokens=0,
             output_tokens=0,
